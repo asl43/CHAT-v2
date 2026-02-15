@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>💬 Chat Corporativo Bidirecional</title>
+
+<style>
+body{
+  margin:0;
+  font-family:Arial, Helvetica, sans-serif;
+  background:linear-gradient(135deg,#0f2027,#203a43,#2c5364);
+  color:white;
+  height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+}
+
+.login{
+  background:rgba(0,0,0,0.4);
+  padding:20px;
+  border-radius:10px;
+  width:95%;
+  max-width:400px;
+}
+
+input, select, button{
+  width:100%;
+  padding:10px;
+  margin:5px 0;
+  border:none;
+  border-radius:5px;
+}
+
+button{
+  background:#00c9a7;
+  font-weight:bold;
+  cursor:pointer;
+  transition: all 0.3s;
+}
+
+button:hover{
+  background:#00b898;
+}
+
+button:disabled{
+  background:#666;
+  cursor:not-allowed;
+}
+
+.chat{
+  display:none;
+  width:95%;
+  max-width:1200px;
+  height:95vh;
+}
+
+.topo{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  margin-bottom:10px;
+}
+
+.layout{
+  display:grid;
+  grid-template-columns:230px 1fr;
+  gap:10px;
+  height:85%;
+}
+
+.lateral{
+  background:rgba(0,0,0,0.3);
+  padding:10px;
+  border-radius:8px;
+  overflow-y:auto;
+}
+
+.item{
+  padding:5px;
+  cursor:pointer;
+  border-radius:5px;
+  margin:2px 0;
+}
+
+.item:hover{
+  background:#00c9a7;
+}
+
+.mensagens{
+  background:white;
+  color:black;
+  border-radius:8px;
+  padding:10px;
+  overflow-y:auto;
+}
+
+.msg{
+  margin:5px 0;
+  padding:8px;
+  border-radius:5px;
+  background:#eee;
+  animation: slideIn 0.3s;
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.eu{
+  background:#00c9a7;
+  color:white;
+  text-align:right;
+}
+
+.admin{
+  background:#845ec2;
+  color:white;
+}
+
+.fixada{
+  background:#ffc75f;
+  cursor: pointer;
+}
+
+.fixada:hover{
+  background:#ffb830;
+}
+
+.rodape{
+  display:flex;
+  gap:5px;
+  margin-top:5px;
+}
+
+img{
+  max-width:120px;
+  margin-top:5px;
+  border-radius:5px;
+}
+
+.arquivo{
+  display:block;
+  margin-top:5px;
+  color:blue;
+}
+
+.status{
+  font-size:12px;
+  margin-top:5px;
+}
+
+.status.conectado{
+  color:#00ff88;
+}
+
+.status.desconectado{
+  color:#ff6b6b;
+}
+
+.status.sincronizando{
+  color:#ffd700;
+}
+
+.btnMsg{
+  padding:3px 8px;
+  margin:3px;
+  font-size:11px;
+  background:#ff6b6b;
+}
+
+.toast{
+  position:fixed;
+  bottom:20px;
+  right:20px;
+  background:#00c9a7;
+  color:white;
+  padding:15px 20px;
+  border-radius:8px;
+  display:none;
+  animation: fadeIn 0.3s;
+  z-index:1000;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+</style>
+</head>
+
+<body>
+
+<!-- LOGIN -->
+<div class="login" id="login">
+  <h2>🔐 Chat Corporativo</h2>
+  <input id="matricula" placeholder="Matrícula">
+  <input id="nome" placeholder="Nome">
+  
+  <select id="grupo">
+    <option>Grupo Geral</option>
+    <option>CPA NORTE</option>
+    <option>CPA SUL</option>
+    <option>FORÇA TÁTICA</option>
+    <option>ROCAM</option>
+  </select>
+
+  <select id="tipo">
+    <option value="usuario">Usuário</option>
+    <option value="admin">Admin</option>
+  </select>
+
+  <button onclick="entrar()">Entrar</button>
+  <div class="status" id="statusLogin"></div>
+</div>
+
+<!-- CHAT -->
+<div class="chat" id="chat">
+  <div class="topo">
+    <div>
+      <h3 id="tituloGrupo"></h3>
+      <div class="status conectado" id="statusConexao">🟢 Conectado</div>
+    </div>
+    <div>
+      <button onclick="forcarSincronizacao()">🔄 Sync</button>
+      <button onclick="sair()">Sair</button>
+    </div>
+  </div>
+
+  <div class="layout">
+
+    <div class="lateral">
+      <b>👥 Online (<span id="countOnline">0</span>)</b>
+      <div id="online"></div>
+      <hr>
+      <b>📌 Fixadas</b>
+      <div id="fixadas"></div>
+    </div>
+
+    <div>
+      <div class="mensagens" id="mensagens"></div>
+
+      <div class="rodape">
+        <input id="texto" placeholder="Digite ou /ajuda" onkeypress="if(event.key==='Enter')enviar()">
+        <input type="file" id="arquivo">
+        <button onclick="enviar()" id="btnEnviar">Enviar</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<audio id="som">
+<source src="https://actions.google.com/sounds/v1/cartoon/wood_plank_flicks.ogg">
+</audio>
+
+<script>
+// CONFIGURAÇÃO
+const SCRIPT_URL = "COLE_SUA_URL_AQUI";
+const INTERVALO_SYNC = 3000; // 3 segundos
+
+// VARIÁVEIS GLOBAIS
+let usuario="", matricula="", grupo="", tipo="usuario";
+let mensagens = [];
+let online = [];
+let fixadas = [];
+let ultimoTimestamp = 0;
+let syncInterval = null;
+let tentativasReconexao = 0;
+
+// ========================================
+// SISTEMA DE COMUNICAÇÃO BIDIRECIONAL
+// ========================================
+
+async function enviarParaSheets(tipo, dados) {
+  if(!SCRIPT_URL || SCRIPT_URL === "https://script.google.com/macros/s/AKfycbzTEr7chTq_cKCM7aXcNmFqCwWJbMIIis6lRupwDdvOe6MlsmI2ezEbugtrv4xzf4O5wQ/exec"){
+    mostrarToast("⚠️ Configure a URL do Google Apps Script", "erro");
+    return false;
+  }
+  
+  try {
+    setStatus("sincronizando");
+    
+    const response = await fetch(SCRIPT_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({tipo, ...dados}),
+      redirect: 'follow'
+    });
+    
+    setStatus("conectado");
+    tentativasReconexao = 0;
+    
+    return true;
+    
+  } catch (error) {
+    console.error("Erro ao enviar:", error);
+    setStatus("desconectado");
+    tentarReconectar();
+    return false;
+  }
+}
+
+async function sincronizarComSheets() {
+  if(!SCRIPT_URL || SCRIPT_URL === "COLE_SUA_URL_AQUI"){
+    return;
+  }
+  
+  try {
+    const url = `${SCRIPT_URL}?tipo=sync&grupo=${encodeURIComponent(grupo)}&desde=${ultimoTimestamp}`;
+    
+    const response = await fetch(url);
+    const dados = await response.json();
+    
+    if(dados.mensagens && dados.mensagens.length > 0){
+      // Atualizar mensagens
+      mensagens = dados.mensagens;
+      
+      // Tocar som se houver mensagens novas
+      const novasMensagens = mensagens.filter(m => 
+        new Date(m.data).getTime() > ultimoTimestamp
+      );
+      
+      if(novasMensagens.length > 0 && ultimoTimestamp > 0){
+        document.getElementById("som").play().catch(()=>{});
+        mostrarToast(`${novasMensagens.length} nova(s) mensagem(ns)`);
+      }
+    }
+    
+    if(dados.online){
+      online = dados.online;
+    }
+    
+    if(dados.fixadas){
+      fixadas = dados.fixadas;
+    }
+    
+    ultimoTimestamp = dados.timestamp || new Date().getTime();
+    
+    atualizar();
+    setStatus("conectado");
+    tentativasReconexao = 0;
+    
+  } catch (error) {
+    console.error("Erro na sincronização:", error);
+    setStatus("desconectado");
+    tentarReconectar();
+  }
+}
+
+function forcarSincronizacao() {
+  mostrarToast("Sincronizando...");
+  sincronizarComSheets();
+}
+
+function tentarReconectar() {
+  tentativasReconexao++;
+  
+  if(tentativasReconexao <= 3){
+    setTimeout(() => {
+      mostrarToast(`Tentando reconectar (${tentativasReconexao}/3)...`);
+      sincronizarComSheets();
+    }, 5000);
+  } else {
+    mostrarToast("⚠️ Falha na conexão. Trabalhando offline.", "erro");
+  }
+}
+
+function iniciarSincronizacaoAutomatica() {
+  if(syncInterval){
+    clearInterval(syncInterval);
+  }
+  
+  syncInterval = setInterval(() => {
+    sincronizarComSheets();
+  }, INTERVALO_SYNC);
+}
+
+function pararSincronizacao() {
+  if(syncInterval){
+    clearInterval(syncInterval);
+    syncInterval = null;
+  }
+}
+
+// ========================================
+// FUNÇÕES DE INTERFACE
+// ========================================
+
+async function entrar(){
+  matricula = document.getElementById("matricula").value.trim();
+  usuario = document.getElementById("nome").value.trim();
+  grupo = document.getElementById("grupo").value;
+  tipo = document.getElementById("tipo").value;
+
+  if(!usuario || !matricula) {
+    mostrarToast("⚠️ Preencha todos os campos", "erro");
+    return;
+  }
+
+  document.getElementById("statusLogin").innerText = "Entrando...";
+
+  // Registrar online
+  await enviarParaSheets("online", {
+    nome: usuario,
+    grupo: grupo,
+    matricula: matricula
+  });
+
+  login.style.display="none";
+  chat.style.display="block";
+  tituloGrupo.innerText="💬 " + grupo;
+
+  // Carregar dados iniciais
+  await sincronizarComSheets();
+  
+  // Mensagem de entrada
+  botEntrada();
+  
+  // Iniciar sincronização automática
+  iniciarSincronizacaoAutomatica();
+  
+  mostrarToast(`Bem-vindo, ${usuario}!`);
+}
+
+async function sair(){
+  pararSincronizacao();
+  
+  await enviarParaSheets("offline", {
+    nome: usuario,
+    grupo: grupo
+  });
+  
+  location.reload();
+}
+
+function botEntrada(){
+  const msgEntrada = {
+    nome:"BOT",
+    texto: usuario + " entrou no grupo",
+    grupo:grupo,
+    hora:new Date().toLocaleTimeString()
+  };
+  
+  mensagens.push(msgEntrada);
+  atualizar();
+}
+
+async function enviar(){
+  let texto = document.getElementById("texto").value.trim();
+  let file = document.getElementById("arquivo").files[0];
+
+  if(texto.startsWith("/")){
+    comandoBot(texto);
+    document.getElementById("texto").value="";
+    return;
+  }
+
+  if(!texto && !file) return;
+
+  const btnEnviar = document.getElementById("btnEnviar");
+  btnEnviar.disabled = true;
+  btnEnviar.innerText = "Enviando...";
+
+  if(file){
+    if(file.size > 1048576){
+      mostrarToast("⚠️ Arquivo muito grande (máx 1MB)", "erro");
+      btnEnviar.disabled = false;
+      btnEnviar.innerText = "Enviar";
+      return;
+    }
+    
+    const reader = new FileReader();
+    reader.onload = ()=> salvarMsg(texto, reader.result, file.name);
+    reader.readAsDataURL(file);
+  }else{
+    await salvarMsg(texto, null, null);
+  }
+
+  document.getElementById("texto").value="";
+  document.getElementById("arquivo").value="";
+  
+  btnEnviar.disabled = false;
+  btnEnviar.innerText = "Enviar";
+}
+
+async function salvarMsg(texto, img, nomeArq){
+  const novaMensagem = {
+    nome: usuario,
+    texto: texto,
+    img: img,
+    arquivo: nomeArq,
+    grupo: grupo,
+    hora: new Date().toLocaleTimeString(),
+    tipo: tipo,
+    matricula: matricula,
+    data: new Date()
+  };
+  
+  mensagens.push(novaMensagem);
+  atualizar();
+  
+  // Enviar para Sheets
+  const sucesso = await enviarParaSheets("mensagem", {
+    grupo: grupo,
+    matricula: matricula,
+    nome: usuario,
+    usuarioTipo: tipo,
+    texto: texto || "",
+    arquivo: nomeArq || ""
+  });
+  
+  if(sucesso){
+    mostrarToast("✓ Mensagem enviada");
+    // Forçar sincronização imediata
+    setTimeout(() => sincronizarComSheets(), 500);
+  }
+}
+
+async function fixar(texto, msgId){
+  const sucesso = await enviarParaSheets("fixar", {
+    grupo: grupo,
+    texto: texto,
+    nome: usuario
+  });
+  
+  if(sucesso){
+    mostrarToast("📌 Mensagem fixada");
+    setTimeout(() => sincronizarComSheets(), 500);
+  }
+}
+
+async function desfixar(fixadaId){
+  const sucesso = await enviarParaSheets("desfixar", {
+    id: fixadaId,
+    nome: usuario,
+    grupo: grupo
+  });
+  
+  if(sucesso){
+    mostrarToast("Mensagem desfixada");
+    setTimeout(() => sincronizarComSheets(), 500);
+  }
+}
+
+async function deletarMensagem(msgId){
+  if(!confirm("Deletar esta mensagem?")){
+    return;
+  }
+  
+  const sucesso = await enviarParaSheets("deletar", {
+    id: msgId,
+    nome: usuario,
+    grupo: grupo
+  });
+  
+  if(sucesso){
+    mostrarToast("Mensagem deletada");
+    setTimeout(() => sincronizarComSheets(), 500);
+  }
+}
+
+function comandoBot(cmd){
+  let resposta="";
+
+  if(cmd==="/ajuda"){
+    resposta="Comandos: /ajuda /online /sync /status";
+  }
+  if(cmd==="/online"){
+    resposta="Online: " + online.map(o=>o.nome).join(", ");
+  }
+  if(cmd==="/sync"){
+    forcarSincronizacao();
+    return;
+  }
+  if(cmd==="/status"){
+    resposta=`Mensagens: ${mensagens.length} | Online: ${online.length} | Fixadas: ${fixadas.length}`;
+  }
+
+  if(resposta){
+    mensagens.push({
+      nome:"BOT",
+      texto:resposta,
+      grupo:grupo,
+      hora:new Date().toLocaleTimeString()
+    });
+    atualizar();
+  }
+}
+
+function atualizar(){
+  const area = document.getElementById("mensagens");
+  const lista = document.getElementById("online");
+  const listaFixadas = document.getElementById("fixadas");
+
+  area.innerHTML="";
+  lista.innerHTML="";
+  listaFixadas.innerHTML="";
+
+  // Atualizar contador de online
+  const onlineGrupo = online.filter(o=>o.grupo===grupo);
+  document.getElementById("countOnline").innerText = onlineGrupo.length;
+
+  // Atualizar lista de online
+  onlineGrupo.forEach(o=>{
+    const div=document.createElement("div");
+    div.className="item";
+    div.innerText=`🟢 ${o.nome}`;
+    if(o.matricula) div.innerText += ` (${o.matricula})`;
+    lista.appendChild(div);
+  });
+
+  // Atualizar mensagens fixadas
+  fixadas.forEach(f=>{
+    const div=document.createElement("div");
+    div.className="msg fixada";
+    div.innerHTML=`📌 ${f.texto}<br><small>${f.nome}</small>`;
+    
+    if(tipo==="admin"){
+      const btnDesfixar=document.createElement("button");
+      btnDesfixar.className="btnMsg";
+      btnDesfixar.innerText="✕";
+      btnDesfixar.onclick=()=>desfixar(f.id);
+      div.appendChild(btnDesfixar);
+    }
+    
+    listaFixadas.appendChild(div);
+  });
+
+  // Atualizar mensagens
+  mensagens.forEach((m,i)=>{
+    const div=document.createElement("div");
+    div.className="msg";
+    if(m.nome===usuario) div.classList.add("eu");
+    if(m.tipo==="admin") div.classList.add("admin");
+
+    div.innerHTML=`<b>${m.nome}</b>`;
+    if(m.matricula) div.innerHTML+=` (${m.matricula})`;
+    div.innerHTML+=`<br>${m.texto||""}`;
+
+    if(m.img){
+      if(m.arquivo) div.innerHTML+=`<a class="arquivo" download="${m.arquivo}" href="${m.img}">📎 ${m.arquivo}</a>`;
+      else div.innerHTML+=`<br><img src="${m.img}">`;
+    }
+
+    div.innerHTML+=`<br><small>${m.hora}</small>`;
+
+    // Botões para admin
+    if(tipo==="admin" && m.texto){
+      const btnFixar=document.createElement("button");
+      btnFixar.className="btnMsg";
+      btnFixar.style.background="#ffc75f";
+      btnFixar.innerText="📌";
+      btnFixar.onclick=()=>fixar(m.texto, m.id);
+      div.appendChild(btnFixar);
+      
+      if(m.id){
+        const btnDeletar=document.createElement("button");
+        btnDeletar.className="btnMsg";
+        btnDeletar.innerText="🗑️";
+        btnDeletar.onclick=()=>deletarMensagem(m.id);
+        div.appendChild(btnDeletar);
+      }
+    }
+
+    area.appendChild(div);
+  });
+
+  area.scrollTop=area.scrollHeight;
+}
+
+// ========================================
+// FUNÇÕES AUXILIARES
+// ========================================
+
+function setStatus(status){
+  const el = document.getElementById("statusConexao");
+  el.className = "status " + status;
+  
+  switch(status){
+    case "conectado":
+      el.innerHTML = "🟢 Conectado";
+      break;
+    case "desconectado":
+      el.innerHTML = "🔴 Desconectado";
+      break;
+    case "sincronizando":
+      el.innerHTML = "🟡 Sincronizando...";
+      break;
+  }
+}
+
+function mostrarToast(mensagem, tipo){
+  const toast = document.getElementById("toast");
+  toast.innerText = mensagem;
+  toast.style.display = "block";
+  
+  if(tipo === "erro"){
+    toast.style.background = "#ff6b6b";
+  } else {
+    toast.style.background = "#00c9a7";
+  }
+  
+  setTimeout(() => {
+    toast.style.display = "none";
+  }, 3000);
+}
+
+// ========================================
+// EVENTOS DO CICLO DE VIDA
+// ========================================
+
+// Detectar quando usuário sai da página
+window.addEventListener('beforeunload', () => {
+  if(usuario){
+    navigator.sendBeacon(SCRIPT_URL, JSON.stringify({
+      tipo: "offline",
+      nome: usuario,
+      grupo: grupo
+    }));
+  }
+});
+
+// Detectar mudança de visibilidade da página
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    pararSincronizacao();
+  } else if(usuario) {
+    iniciarSincronizacaoAutomatica();
+    sincronizarComSheets();
+  }
+});
+
+// Detectar perda de conexão
+window.addEventListener('offline', () => {
+  setStatus("desconectado");
+  mostrarToast("⚠️ Sem conexão com a internet", "erro");
+  pararSincronizacao();
+});
+
+// Detectar reconexão
+window.addEventListener('online', () => {
+  mostrarToast("Reconectado! Sincronizando...");
+  sincronizarComSheets();
+  iniciarSincronizacaoAutomatica();
+});
+
+</script>
+
+</body>
+</html>
